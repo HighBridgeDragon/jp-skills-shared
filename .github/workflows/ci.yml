@@ -104,3 +104,17 @@ jobs:
           if grep -q -F '{{REPO}}' "$NOTES"; then
             echo "ERROR: {{REPO}} が展開されていない" >&2; exit 1
           fi
+
+  # 共通側の Markdown を、下流と同じ composite action で検査する
+  action-markdown-lint:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Markdown lint
+        uses: $/actions/markdown-lint
