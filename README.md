@@ -12,6 +12,7 @@
 - [`HighBridgeDragon/jp-court-cases-skill`](https://github.com/HighBridgeDragon/jp-court-cases-skill)
 
 ### 主な役割
+
 1. **パイプラインの共通化と軽量化**: 各下流リポジトリのワークフローを薄い呼び出し定義に集約し、重複した保守コストを削減します。
 2. **サプライチェーン保護の一元適用**: Takumi Guard by GMO や Dependabot の週次更新を標準化し、npm・Action 依存の安全性を確保します。
 3. **Agent Skills 仕様の厳格な検証**: `SKILL.md` の Frontmatter、バージョン命名規則、LF 改行コード等の品質基準を自動検証します。
@@ -61,9 +62,11 @@ jp-skills-shared/
 - **下流リポジトリの参照形式**:
   下流リポジトリは常に可動メジャータグ **`@v1`** を指定して Reusable Workflows を呼び出します。
   これにより、破壊的変更を伴わない修正や改善を自動的に受け取ることができます。
+
   ```yaml
   uses: HighBridgeDragon/jp-skills-shared/.github/workflows/reusable-release.yml@v1
   ```
+
 - **タグの自動移動**:
   上流リポジトリで新しい GitHub Release（例: `v1.0.0`）が公開されると、`.github/workflows/release.yml` が自動的に `v1` タグを最新コミットへ付け替えて強制プッシュします。
 - **内部検証時の Git ref**:
@@ -77,7 +80,8 @@ jp-skills-shared/
 
 Agent Skills 仕様への適合性（`SKILL.md` の frontmatter、改行コード、命名規則等）を検証し、新バージョンが宣言された場合に LICENSE を同梱した zip アーカイブを作成して GitHub Release を公開します。
 
-#### インターフェース定義
+#### Release のインターフェース定義
+
 - **Workflow パス**: `HighBridgeDragon/jp-skills-shared/.github/workflows/reusable-release.yml@v1`
 - **Inputs**:
   - `skill-dir` (string, **必須**): スキルのディレクトリ名（例: `jp-diet-minutes`）
@@ -90,6 +94,7 @@ Agent Skills 仕様への適合性（`SKILL.md` の frontmatter、改行コー�
   - `contents: write` (Release およびタグ作成用)
 
 #### 下流リポジトリでの記述例 (`.github/workflows/release.yml`)
+
 ```yaml
 name: Release
 
@@ -115,7 +120,8 @@ jobs:
 
 下流リポジトリの Markdown ファイル（`**/*.md`）を `reviewdog/action-markdownlint` を用いて検証し、PR 差分上にインラインレビューコメントを投稿します。下流リポジトリの `.markdownlint.json` が適用されます。
 
-#### インターフェース定義
+#### Markdown Lint のインターフェース定義
+
 - **Workflow パス**: `HighBridgeDragon/jp-skills-shared/.github/workflows/reusable-markdown-lint.yml@v1`
 - **Inputs**: なし
 - **Secrets**: なし (内部で `github.token` を自動使用)
@@ -124,6 +130,7 @@ jobs:
   - `pull-requests: write`
 
 #### 下流リポジトリでの記述例 (`.github/workflows/markdown-lint.yml`)
+
 ```yaml
 name: Markdown Lint
 
@@ -146,7 +153,8 @@ jobs:
 
 Pull Request に対して Claude Code Action を実行し、コード品質、セキュリティ、潜在バグ、規約準拠を自動レビューします。実行前に Takumi Guard を適用して npm パッケージのサプライチェーン攻撃を遮断します。
 
-#### インターフェース定義
+#### Claude Code Review のインターフェース定義
+
 - **Workflow パス**: `HighBridgeDragon/jp-skills-shared/.github/workflows/reusable-claude-review.yml@v1`
 - **Inputs**:
   - `shared-ref` (string, 任意, デフォルト: `'v1'`): 参照する `jp-skills-shared` の Git ref
@@ -158,6 +166,7 @@ Pull Request に対して Claude Code Action を実行し、コード品質、�
   - `id-token: write` (OIDC 認証用)
 
 #### 下流リポジトリでの記述例 (`.github/workflows/claude-code-review.yml`)
+
 ```yaml
 name: Claude Code Review
 
@@ -184,7 +193,8 @@ jobs:
 
 Issue や PR コメントに `@claude` が含まれた際に対話的に Claude Code を実行します。実行前に Takumi Guard を適用します。
 
-#### インターフェース定義
+#### Claude Code のインターフェース定義
+
 - **Workflow パス**: `HighBridgeDragon/jp-skills-shared/.github/workflows/reusable-claude.yml@v1`
 - **Inputs**:
   - `shared-ref` (string, 任意, デフォルト: `'v1'`): 参照する `jp-skills-shared` の Git ref
@@ -198,6 +208,7 @@ Issue や PR コメントに `@claude` が含まれた際に対話的に Claude 
   - `actions: read`
 
 #### 下流リポジトリでの記述例 (`.github/workflows/claude.yml`)
+
 ```yaml
 name: Claude Code
 
@@ -238,6 +249,7 @@ Claude Code ワークフロー内で npm パッケージを実行・インスト
 ## 6. 同期原本と同期スクリプト (`sync.sh`)
 
 ### 6.1 同期対象ファイル原本 (`sync/files/`)
+
 - `.gitattributes`: シェルスクリプトの LF 改行保護、および GitHub Download ZIP / Source code (zip) からの `SKILL.md` 除外（誤解釈・誤アップロード防止）。
 - `.markdownlint.json`: プロジェクト共通の MarkdownLint 設定。
 - `.github/dependabot.yml`: GitHub Actions の週次定期更新（月曜実行、コミットプレフィックス `ci`）。
@@ -268,7 +280,7 @@ bash sync/sync.sh
 #### コマンドオプション一覧
 
 | オプション | 引数 | 説明 | デフォルト値 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `--dry-run` | なし | 差分表示のみを行い、コミット・プッシュ・PR 作成をスキップ | `false` |
 | `--src-dir` | `<dir>` | 既存ローカルリポジトリが存在する親ディレクトリを指定 | 自動探索 (`c:/SRC` 等) または clone |
 | `--branch` | `<name>` | 作成・プッシュする同期ブランチ名 | `shared-sync` |
