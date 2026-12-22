@@ -22,3 +22,5 @@ runs:
         claude_code_oauth_token: ${{ inputs.claude-code-oauth-token }}
         additional_permissions: |
           actions: read
+        # v1.0.273 から auto mode が既定になった。@claude の実行は、以前の既定の acceptEdits に戻す
+        claude_args: --permission-mode acceptEdits

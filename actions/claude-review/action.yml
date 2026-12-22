@@ -39,5 +39,8 @@ runs:
           Use `mcp__github_inline_comment__create_inline_comment` (with `confirmed: true`) to highlight specific code issues.
           Only post GitHub comments - don't submit review text as messages.
 
+        # v1.0.273 から auto mode が既定になり、--allowedTools 以外の操作を安全性の審査が許すことがある。
+        # レビューはコメントを書くだけなので、元の permission mode に戻して許可を一覧に限る
         claude_args: |
+          --permission-mode default
           --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
