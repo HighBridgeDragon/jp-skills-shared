@@ -142,25 +142,21 @@ echo "=========================================================="
 # 一時ディレクトリ追跡（クリーンアップ用）
 TEMP_DIRS=()
 cleanup() {
-  for td in "${TEMP_DIRS[@]}"; do
-    if [ -d "$td" ]; then
-      rm -rf "$td" 2>/dev/null || true
-    fi
-  done
+  rm -rf "${TEMP_DIRS[@]}" 2>/dev/null || true
 }
 trap cleanup EXIT
 
 TOTAL_COUNT=0
 DIFF_COUNT=0
 SYNCED_COUNT=0
+FAILED_COUNT=0
 
 for repo in "${TARGET_REPOS[@]}"; do
   TOTAL_COUNT=$((TOTAL_COUNT + 1))
-  repo_name="$repo"
-  repo_full="${OWNER}/${repo_name}"
+  repo_full="${OWNER}/${repo}"
 
   echo ""
-  echo ">>> [${TOTAL_COUNT}/${#TARGET_REPOS[@]}] 処理中: ${repo_name}"
+  echo ">>> [${TOTAL_COUNT}/${#TARGET_REPOS[@]}] 処理中: ${repo}"
 
   # 作業ディレクトリの決定
   work_dir=""
@@ -168,24 +164,24 @@ for repo in "${TARGET_REPOS[@]}"; do
 
   # 1. --src-dir で明示指定された場合
   if [ -n "$SRC_DIR" ]; then
-    if [ -d "$SRC_DIR/$repo_name" ]; then
-      work_dir="$SRC_DIR/$repo_name"
+    if [ -d "$SRC_DIR/$repo" ]; then
+      work_dir="$SRC_DIR/$repo"
     else
-      echo "ERROR: 指定されたディレクトリにリポジトリが見つかりません: $SRC_DIR/$repo_name" >&2
+      echo "ERROR: 指定されたディレクトリにリポジトリが見つかりません: $SRC_DIR/$repo" >&2
       continue
     fi
   # 2. 自動ローカル探索（親ディレクトリまたは既知のパス）
-  elif [ -d "$SHARED_ROOT/../$repo_name/.git" ]; then
-    work_dir="$(cd "$SHARED_ROOT/../$repo_name" && pwd)"
-  elif [ -d "/mnt/c/SRC/$repo_name/.git" ]; then
-    work_dir="/mnt/c/SRC/$repo_name"
-  elif [ -d "/c/SRC/$repo_name/.git" ]; then
-    work_dir="/c/SRC/$repo_name"
-  elif [ -d "c:/SRC/$repo_name/.git" ]; then
-    work_dir="c:/SRC/$repo_name"
+  elif [ -e "$SHARED_ROOT/../$repo/.git" ]; then
+    work_dir="$(cd "$SHARED_ROOT/../$repo" && pwd)"
+  elif [ -e "/mnt/c/SRC/$repo/.git" ]; then
+    work_dir="/mnt/c/SRC/$repo"
+  elif [ -e "/c/SRC/$repo/.git" ]; then
+    work_dir="/c/SRC/$repo"
+  elif [ -e "c:/SRC/$repo/.git" ]; then
+    work_dir="c:/SRC/$repo"
   # 3. ローカルにない場合は一時ディレクトリに clone
   else
-    temp_dir="$(mktemp -d -t "sync-${repo_name}-XXXXXX")"
+    temp_dir="$(mktemp -d -t "sync-${repo}-XXXXXX")"
     TEMP_DIRS+=("$temp_dir")
     is_temp=true
     echo "  リポジトリを一時ディレクトリに clone しています: https://github.com/${repo_full}.git"
@@ -199,7 +195,7 @@ for repo in "${TARGET_REPOS[@]}"; do
   echo "  作業ディレクトリ: $work_dir"
 
   # 同期するファイル（repos.txt の skip= で指定したものを除く）
-  skip_list="$(skip_list_of "$repo_name")"
+  skip_list="$(skip_list_of "$repo")"
   paths=()
   for p in "${SYNC_PATHS[@]}"; do
     if [[ ",${skip_list}," == *",${p},"* ]]; then
@@ -227,7 +223,7 @@ for repo in "${TARGET_REPOS[@]}"; do
       continue
     fi
     DIFF_COUNT=$((DIFF_COUNT + 1))
-    echo "  --- [DRY-RUN 差分出力: ${repo_name}] ---"
+    echo "  --- [DRY-RUN 差分出力: ${repo}] ---"
     for p in "${changed[@]}"; do
       old="$p"
       [ -f "$p" ] || old=/dev/null
@@ -253,8 +249,10 @@ for repo in "${TARGET_REPOS[@]}"; do
   if git rev-parse --verify -q "refs/heads/$BRANCH" >/dev/null ||
      git rev-parse --verify -q "refs/remotes/origin/$BRANCH" >/dev/null; then
     git checkout -q "$BRANCH"
+    created=false
   else
     git checkout -q -b "$BRANCH"
+    created=true
   fi
 
   for p in "${paths[@]}"; do
@@ -266,6 +264,11 @@ for repo in "${TARGET_REPOS[@]}"; do
   if [ -z "$changed_files" ]; then
     echo "  [同期済み] 差分はありません。"
     SYNCED_COUNT=$((SYNCED_COUNT + 1))
+    # 差分の無いブランチを残すと、次回はそれを古い基点として使ってしまう
+    if [ "$created" = true ]; then
+      git checkout -q -
+      git branch -q -D "$BRANCH"
+    fi
   else
     DIFF_COUNT=$((DIFF_COUNT + 1))
     echo "  [差分あり] 変更対象ファイル:"
@@ -274,11 +277,7 @@ for repo in "${TARGET_REPOS[@]}"; do
 
     # workflow が変わったら lockfile も作り直し、同じ commit に含める
     if [ -n "$(git status --porcelain -- .github/workflows)" ]; then
-      if [ -n "${SYNC_LOCK_CMD:-}" ]; then
-        bash -c "$SYNC_LOCK_CMD"
-      else
-        gh actions-lock --no-interactive
-      fi
+      bash -c "${SYNC_LOCK_CMD:-gh actions-lock --no-interactive}"
       if [ -f .github/workflows/actions.lock ]; then
         git add .github/workflows/actions.lock
       fi
@@ -291,10 +290,13 @@ for repo in "${TARGET_REPOS[@]}"; do
     else
       echo "  リモートへプッシュ中: origin $BRANCH"
       # force しない。origin だけにある commit がある時は push が拒否される
-      git push -u origin "$BRANCH"
-
-      existing_pr=$(gh pr list --repo "$repo_full" --head "$BRANCH" --json url -q '.[0].url')
-      if [ -n "$existing_pr" ]; then
+      if ! git push -u origin "$BRANCH"; then
+        echo "ERROR: push に失敗しました。origin にだけある commit を取り込んでから再実行してください: $repo_full" >&2
+        FAILED_COUNT=$((FAILED_COUNT + 1))
+      elif ! existing_pr=$(gh pr list --repo "$repo_full" --head "$BRANCH" --json url -q '.[0].url'); then
+        echo "ERROR: 既存の PR の確認に失敗しました: $repo_full" >&2
+        FAILED_COUNT=$((FAILED_COUNT + 1))
+      elif [ -n "$existing_pr" ]; then
         echo "  [PR] 既存の PR が更新されました: $existing_pr"
       else
         body_file="$(mktemp)"
@@ -303,14 +305,18 @@ for repo in "${TARGET_REPOS[@]}"; do
           echo ""
           printf -- '- `%s`\n' "${paths[@]}"
         } > "$body_file"
-        pr_url=$(gh pr create --draft \
+        if pr_url=$(gh pr create --draft \
           --repo "$repo_full" \
           --base main \
           --head "$BRANCH" \
           --title "chore: 共通設定の同期" \
-          --body-file "$body_file")
+          --body-file "$body_file"); then
+          echo "  [draft PR 作成完了] ${pr_url}"
+        else
+          echo "ERROR: draft PR の作成に失敗しました: $repo_full" >&2
+          FAILED_COUNT=$((FAILED_COUNT + 1))
+        fi
         rm -f "$body_file"
-        echo "  [draft PR 作成完了] ${pr_url}"
       fi
     fi
   fi
@@ -330,4 +336,6 @@ echo "同期処理完了サマリ"
 echo "総リポジトリ数: $TOTAL_COUNT"
 echo "差分なし (同期済み): $SYNCED_COUNT"
 echo "差分あり: $DIFF_COUNT"
+echo "失敗: $FAILED_COUNT"
 echo "=========================================================="
+[ "$FAILED_COUNT" -eq 0 ]
