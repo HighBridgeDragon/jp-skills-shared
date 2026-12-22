@@ -96,6 +96,20 @@ jobs:
             echo "ERROR: {{REPO}} が展開されていない" >&2; exit 1
           fi
 
+      - name: 異常系 不正な tag
+        id: bad-tag
+        continue-on-error: true
+        uses: $/actions/release-skill
+        with:
+          skill-dir: tests/fixtures/valid
+          tag: '--help'
+          dry-run: 'true'
+
+      - name: 不正な tag が失敗したことを確認
+        env:
+          OUTCOME: ${{ steps.bad-tag.outcome }}
+        run: '[ "$OUTCOME" = failure ] || { echo "ERROR: --help が失敗しなかった ($OUTCOME)" >&2; exit 1; }'
+
   # 共通側の Markdown を、下流と同じ composite action で検査する
   action-markdown-lint:
     runs-on: ubuntu-latest

@@ -40,6 +40,11 @@ runs:
           echo "ERROR: skill-dir ($SKILL_DIR) は英小文字・数字・ハイフンおよびパス区切り（/）のみ許可されます" >&2
           exit 1
         fi
+        # tag は validate-skill の出力（v<semver>）を想定する。- で始まる値が gh の option として読まれるのも防ぐ
+        if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+          echo "ERROR: tag ($TAG) は v<semver> の形式で指定してください" >&2
+          exit 1
+        fi
         case "$DRY_RUN" in
           true|false) ;;
           *) echo "ERROR: dry-run は 'true' か 'false' のみ指定できます: $DRY_RUN" >&2; exit 1 ;;
