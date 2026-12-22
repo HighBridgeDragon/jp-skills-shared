@@ -5,12 +5,20 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SHARED_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 SYNC_FILES_DIR="$SHARED_ROOT/sync/files"
+REPOS_FILE="$SCRIPT_DIR/repos.txt"
+
+# 同期するファイル（sync/files/ からの相対パス。同期先でも同じパスに置く）
+SYNC_PATHS=(
+  .gitattributes
+  .markdownlint.json
+  .github/dependabot.yml
+  .github/workflows/verify-lockfile.yml
+)
 
 # デフォルト設定
-DEFAULT_REPOS=("jp-law-skill" "jp-diet-minutes-skill" "jp-imperial-diet-minutes-skill" "jp-court-cases-skill")
 OWNER="HighBridgeDragon"
 BRANCH="shared-sync"
-DRY_RUN=false
+MODE="apply"
 SRC_DIR=""
 CUSTOM_REPOS=()
 
@@ -19,30 +27,30 @@ usage() {
   cat << 'EOF'
 使用方法: sync.sh [options] [repo1 repo2 ...]
 
-下流リポジトリに jp-skills-shared の共通設定およびドキュメント原本を同期します。
-
-対象リポジトリ（既定）:
-  - jp-law-skill
-  - jp-diet-minutes-skill
-  - jp-imperial-diet-minutes-skill
-  - jp-court-cases-skill
+下流リポジトリに共通設定の原本（sync/files/）を同期します。
+対象リポジトリの既定値と、リポジトリごとの除外ファイルは sync/repos.txt に書きます。
 
 オプション:
   --dry-run              差分表示のみを行い、ブランチ作成・コミット・プッシュ・PR作成を行いません
+  --no-push              --branch のブランチにコミットするだけで、プッシュと PR 作成を行いません
+                         （ブランチが既にあればその上にコミットし、既存のコミットを残します）
   --src-dir <dir>        指定したローカル作業ディレクトリ配下のリポジトリを使用 (例: c:/SRC, /c/SRC)
   --branch <name>        同期用作業ブランチ名 (デフォルト: shared-sync)
   --owner <name>         GitHub オーナー/組織名 (デフォルト: HighBridgeDragon)
   -h, --help             本ヘルプメッセージを表示
 
+環境変数:
+  SYNC_LOCK_CMD          workflow が変わった時に実行するコマンド (デフォルト: gh actions-lock --no-interactive)
+
 例:
-  # 全リポジトリの差分を一時ディレクトリ clone + dry-run で確認
+  # 全リポジトリの差分を確認
   bash sync/sync.sh --dry-run
 
   # ローカルの c:/SRC ディレクトリを使用して差分確認
   bash sync/sync.sh --dry-run --src-dir c:/SRC
 
-  # 特定リポジトリのみを同期
-  bash sync/sync.sh --dry-run jp-diet-minutes-skill
+  # 作業中のブランチに同期だけを commit する
+  bash sync/sync.sh --no-push --branch my-branch pinned-skill-gate
 EOF
   exit 0
 }
@@ -51,7 +59,11 @@ EOF
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run)
-      DRY_RUN=true
+      MODE="dry-run"
+      shift
+      ;;
+    --no-push)
+      MODE="no-push"
       shift
       ;;
     --src-dir|--local-dir)
@@ -80,10 +92,17 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# repos.txt の読み込み（Windows で CRLF に変換されていても読めるよう CR を落とす）
+repos_entries() { awk '{sub(/\r$/, "")} NF && $1 !~ /^#/' "$REPOS_FILE"; }
+# 指定リポジトリの除外ファイル（カンマ区切り）
+skip_list_of() {
+  repos_entries | awk -v r="$1" '$1 == r {for (i = 2; i <= NF; i++) if ($i ~ /^skip=/) print substr($i, 6)}'
+}
+
 if [ ${#CUSTOM_REPOS[@]} -gt 0 ]; then
   TARGET_REPOS=("${CUSTOM_REPOS[@]}")
 else
-  TARGET_REPOS=("${DEFAULT_REPOS[@]}")
+  mapfile -t TARGET_REPOS < <(repos_entries | awk '{print $1}')
 fi
 
 # パス正規化（Windows / WSL / Git Bash 互換）
@@ -110,8 +129,12 @@ normalize_path() {
 [ -n "$SRC_DIR" ] && SRC_DIR="$(normalize_path "$SRC_DIR")"
 
 echo "=========================================================="
-echo "jp-skills-shared 同期スクリプト開始"
-echo "モード: $([ "$DRY_RUN" = true ] && echo "DRY-RUN (差分確認のみ)" || echo "APPLY (コミット・PR作成実行)")"
+echo "共通設定の同期スクリプト開始"
+case "$MODE" in
+  dry-run) echo "モード: DRY-RUN (差分確認のみ)" ;;
+  no-push) echo "モード: NO-PUSH (コミットのみ)" ;;
+  apply) echo "モード: APPLY (コミット・プッシュ・draft PR 作成)" ;;
+esac
 echo "対象リポジトリ: ${TARGET_REPOS[*]}"
 echo "同期先ブランチ: $BRANCH"
 echo "=========================================================="
@@ -134,11 +157,10 @@ SYNCED_COUNT=0
 for repo in "${TARGET_REPOS[@]}"; do
   TOTAL_COUNT=$((TOTAL_COUNT + 1))
   repo_name="$repo"
-  skill="${repo_name%-skill}"
   repo_full="${OWNER}/${repo_name}"
 
   echo ""
-  echo ">>> [${TOTAL_COUNT}/${#TARGET_REPOS[@]}] 処理中: ${repo_name} (skill: ${skill})"
+  echo ">>> [${TOTAL_COUNT}/${#TARGET_REPOS[@]}] 処理中: ${repo_name}"
 
   # 作業ディレクトリの決定
   work_dir=""
@@ -176,95 +198,126 @@ for repo in "${TARGET_REPOS[@]}"; do
 
   echo "  作業ディレクトリ: $work_dir"
 
-  # dry-run 復元用に既存状態を記録（ローカルの場合）
-  existed_gitattributes=false
-  existed_markdownlint=false
-  existed_dependabot=false
-  [ -f "$work_dir/.gitattributes" ] && existed_gitattributes=true
-  [ -f "$work_dir/.markdownlint.json" ] && existed_markdownlint=true
-  [ -f "$work_dir/.github/dependabot.yml" ] && existed_dependabot=true
+  # 同期するファイル（repos.txt の skip= で指定したものを除く）
+  skip_list="$(skip_list_of "$repo_name")"
+  paths=()
+  for p in "${SYNC_PATHS[@]}"; do
+    if [[ ",${skip_list}," == *",${p},"* ]]; then
+      echo "  除外: $p"
+      continue
+    fi
+    paths+=("$p")
+  done
 
-  # 設定原本のコピー
-  mkdir -p "$work_dir/.github"
-
-  cp "$SYNC_FILES_DIR/.gitattributes" "$work_dir/.gitattributes"
-  cp "$SYNC_FILES_DIR/.markdownlint.json" "$work_dir/.markdownlint.json"
-  cp "$SYNC_FILES_DIR/.github/dependabot.yml" "$work_dir/.github/dependabot.yml"
-
-  # 差分確認
   pushd "$work_dir" > /dev/null
 
-  # 変更状態の取得（同期対象ファイルに限定）
-  changed_files=$(git status --porcelain .gitattributes .markdownlint.json .github/dependabot.yml 2>/dev/null || true)
-
-  if [ -z "$changed_files" ]; then
-    echo "  [同期済み] 差分はありません。"
-    SYNCED_COUNT=$((SYNCED_COUNT + 1))
+  if [ "$MODE" = "dry-run" ]; then
+    # 同期先の作業ツリーは書き換えず、原本との差分だけを表示する。
+    # autocrlf で作業ツリーが CRLF になる環境があるため、行末の CR は無視して比べる
+    changed=()
+    for p in "${paths[@]}"; do
+      if [ ! -f "$p" ] || ! diff -q --strip-trailing-cr "$p" "$SYNC_FILES_DIR/$p" >/dev/null; then
+        changed+=("$p")
+      fi
+    done
+    if [ ${#changed[@]} -eq 0 ]; then
+      echo "  [同期済み] 差分はありません。"
+      SYNCED_COUNT=$((SYNCED_COUNT + 1))
+      popd > /dev/null
+      continue
+    fi
+    DIFF_COUNT=$((DIFF_COUNT + 1))
+    echo "  --- [DRY-RUN 差分出力: ${repo_name}] ---"
+    for p in "${changed[@]}"; do
+      old="$p"
+      [ -f "$p" ] || old=/dev/null
+      diff -u --strip-trailing-cr --label "a/$p" --label "b/$p" "$old" "$SYNC_FILES_DIR/$p" || true
+      if [[ "$p" == .github/workflows/* ]]; then
+        echo "  dry-run のため gh actions-lock は実行しない（$p）"
+      fi
+    done
+    echo "  --- [DRY-RUN 終了] ---"
     popd > /dev/null
     continue
   fi
 
-  DIFF_COUNT=$((DIFF_COUNT + 1))
-  echo "  [差分あり] 変更対象ファイル:"
-  echo "$changed_files" | sed 's/^/    /'
+  # 未コミットの変更があると、ブランチの切り替えで混ざるため飛ばす
+  if [ -n "$(git status --porcelain)" ]; then
+    echo "ERROR: 作業ツリーに未コミットの変更があるため飛ばします: $work_dir" >&2
+    popd > /dev/null
+    continue
+  fi
 
-  if [ "$DRY_RUN" = true ]; then
-    echo ""
-    echo "  --- [DRY-RUN 差分出力: ${repo_name}] ---"
-    for f in .gitattributes .markdownlint.json .github/dependabot.yml; do
-      if [ -f "$f" ]; then
-        if git ls-files --error-unmatch "$f" >/dev/null 2>&1; then
-          git diff "$f" || true
-        else
-          echo "  新規ファイル: $f"
-          git diff --no-index /dev/null "$f" || true
-        fi
-      fi
-    done
-    echo "  --- [DRY-RUN 終了] ---"
-
-    # ローカル作業ツリーを元の状態に安全に戻す
-    if [ "$is_temp" = false ]; then
-      [ "$existed_gitattributes" = true ] && git checkout -- .gitattributes 2>/dev/null || rm -f .gitattributes
-      [ "$existed_markdownlint" = true ] && git checkout -- .markdownlint.json 2>/dev/null || rm -f .markdownlint.json
-      [ "$existed_dependabot" = true ] && git checkout -- .github/dependabot.yml 2>/dev/null || rm -f .github/dependabot.yml
-    fi
+  # 既存のブランチ（ローカルまたは origin）があればその上に積み、既存の commit を残す
+  orig_branch="$(git branch --show-current)"
+  if git rev-parse --verify -q "refs/heads/$BRANCH" >/dev/null ||
+     git rev-parse --verify -q "refs/remotes/origin/$BRANCH" >/dev/null; then
+    git checkout -q "$BRANCH"
   else
-    # 実際のコミットと PR 作成
-    current_branch=$(git branch --show-current 2>/dev/null || echo "main")
-    echo "  同期ブランチ作成: $BRANCH (from $current_branch)"
-    git checkout -B "$BRANCH"
+    git checkout -q -b "$BRANCH"
+  fi
 
-    git add .gitattributes .markdownlint.json .github/dependabot.yml
-    commit_msg="chore: 共通設定原本の同期更新"
-    git commit -m "$commit_msg"
+  for p in "${paths[@]}"; do
+    mkdir -p "$(dirname "$p")"
+    cp "$SYNC_FILES_DIR/$p" "$p"
+  done
 
-    echo "  リモートへプッシュ中: origin $BRANCH"
-    git push -u origin "$BRANCH" --force
+  changed_files="$(git status --porcelain -- "${paths[@]}")"
+  if [ -z "$changed_files" ]; then
+    echo "  [同期済み] 差分はありません。"
+    SYNCED_COUNT=$((SYNCED_COUNT + 1))
+  else
+    DIFF_COUNT=$((DIFF_COUNT + 1))
+    echo "  [差分あり] 変更対象ファイル:"
+    echo "$changed_files" | sed 's/^/    /'
+    git add -- "${paths[@]}"
 
-    # PR の存在確認
-    existing_pr=$(gh pr list --repo "$repo_full" --head "$BRANCH" --json url -q '.[0].url' 2>/dev/null || true)
-    if [ -n "$existing_pr" ]; then
-      echo "  [PR] 既存の PR が更新されました: $existing_pr"
+    # workflow が変わったら lockfile も作り直し、同じ commit に含める
+    if [ -n "$(git status --porcelain -- .github/workflows)" ]; then
+      if [ -n "${SYNC_LOCK_CMD:-}" ]; then
+        bash -c "$SYNC_LOCK_CMD"
+      else
+        gh actions-lock --no-interactive
+      fi
+      if [ -f .github/workflows/actions.lock ]; then
+        git add .github/workflows/actions.lock
+      fi
+    fi
+
+    git commit -q -m "chore: 共通設定の同期"
+
+    if [ "$MODE" = "no-push" ]; then
+      echo "  [コミットのみ] ブランチ $BRANCH にコミットしました。"
     else
-      echo "  Pull Request を作成中..."
-      pr_url=$(gh pr create \
-        --repo "$repo_full" \
-        --base main \
-        --head "$BRANCH" \
-        --title "chore: 共通設定原本の同期更新" \
-        --body "jp-skills-shared からの自動同期による共通設定原本の更新です。
+      echo "  リモートへプッシュ中: origin $BRANCH"
+      git push -u origin "$BRANCH" --force-with-lease
 
-- \`.gitattributes\` (LF 改行コード保護、zip 除外設定)
-- \`.markdownlint.json\` (共通 Markdown リント設定)
-- \`.github/dependabot.yml\` (GitHub Actions 週次定期更新)" 2>/dev/null || true)
-      echo "  [PR作成完了] ${pr_url}"
+      existing_pr=$(gh pr list --repo "$repo_full" --head "$BRANCH" --json url -q '.[0].url')
+      if [ -n "$existing_pr" ]; then
+        echo "  [PR] 既存の PR が更新されました: $existing_pr"
+      else
+        body_file="$(mktemp)"
+        {
+          echo "共通設定の原本からの同期です。"
+          echo ""
+          printf -- '- `%s`\n' "${paths[@]}"
+        } > "$body_file"
+        pr_url=$(gh pr create --draft \
+          --repo "$repo_full" \
+          --base main \
+          --head "$BRANCH" \
+          --title "chore: 共通設定の同期" \
+          --body-file "$body_file")
+        rm -f "$body_file"
+        echo "  [draft PR 作成完了] ${pr_url}"
+      fi
     fi
+  fi
 
-    # 元のブランチに戻る
-    if [ "$is_temp" = false ] && [ -n "$current_branch" ] && [ "$current_branch" != "$BRANCH" ]; then
-      git checkout "$current_branch" --quiet 2>/dev/null || true
-    fi
+  # 元のブランチに戻る（コミットの無いブランチだった場合はそのまま）
+  if [ "$is_temp" = false ] && [ -n "$orig_branch" ] && [ "$orig_branch" != "$BRANCH" ] &&
+     git rev-parse --verify -q "refs/heads/$orig_branch" >/dev/null; then
+    git checkout -q "$orig_branch"
   fi
 
   popd > /dev/null

@@ -1,0 +1,7 @@
+# 同期先のリポジトリ（1 行 1 つ）
+# 書式: <repo> または <repo> skip=<path>[,<path>...]（skip のファイルは同期しない）
+jp-law-skill
+jp-diet-minutes-skill
+jp-imperial-diet-minutes-skill
+jp-court-cases-skill
+pinned-skill-gate skip=.gitattributes

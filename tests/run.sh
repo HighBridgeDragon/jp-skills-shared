@@ -56,6 +56,9 @@ assert_exit_code 0 "正常系: metadata.version なしでも --no-version なら
 # 7. 異常系: 不明な第 2 引数 (終了コード 1)
 assert_exit_code 1 "異常系: 不明な第 2 引数" bash scripts/validate-skill.sh tests/fixtures/valid --unknown
 
+# sync/sync.sh のテスト（同じ集計に入れる）
+source tests/sync.sh
+
 echo "========================================"
 echo "テスト結果サマリ: 合格 ${PASSED} / 失敗 ${FAILED} (全 $((PASSED + FAILED)) 件)"
 echo "========================================"
