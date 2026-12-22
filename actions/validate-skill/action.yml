@@ -1,0 +1,53 @@
+name: Validate Skill
+description: skill を Agent Skills 仕様に照らして検証し、metadata.version からリリースタグ名を出力する
+
+inputs:
+  skill-dir:
+    description: 検証する skill のディレクトリ（リポジトリ直下からの相対パス）
+    required: true
+  require-version:
+    description: "'true' なら metadata.version を必須とし、version と tag を出力する。'false' なら version を検査しない"
+    required: false
+    default: 'true'
+
+outputs:
+  version:
+    description: metadata.version の値（require-version が 'true' の時だけ）
+    value: ${{ steps.validate.outputs.version }}
+  tag:
+    description: リリースタグ名 v<version>（require-version が 'true' の時だけ）
+    value: ${{ steps.validate.outputs.tag }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate skill against Agent Skills spec
+      id: validate
+      shell: bash
+      env:
+        SKILL_DIR: ${{ inputs.skill-dir }}
+        REQUIRE_VERSION: ${{ inputs.require-version }}
+        # スクリプトは action と同じ commit のものを使う
+        SCRIPTS: ${{ github.action_path }}/../../scripts
+      run: |
+        # inputs 検証（ディレクトリトラバーサル・インジェクション防止）
+        if [[ ! "$SKILL_DIR" =~ ^[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$ ]]; then
+          echo "ERROR: skill-dir ($SKILL_DIR) は英小文字・数字・ハイフンおよびパス区切り（/）のみ許可されます" >&2
+          exit 1
+        fi
+
+        case "$REQUIRE_VERSION" in
+          true)
+            bash "$SCRIPTS/validate-skill.sh" "$SKILL_DIR"
+            VERSION=$(bash "$SCRIPTS/skill-version.sh" "$SKILL_DIR")
+            echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+            echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
+            ;;
+          false)
+            bash "$SCRIPTS/validate-skill.sh" "$SKILL_DIR" --no-version
+            ;;
+          *)
+            echo "ERROR: require-version は 'true' か 'false' のみ指定できます: $REQUIRE_VERSION" >&2
+            exit 1
+            ;;
+        esac
