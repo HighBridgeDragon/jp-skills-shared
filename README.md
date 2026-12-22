@@ -4,13 +4,9 @@ Agent Skills のリポジトリ群が共通で使う Composite Actions と、同
 
 ## 1. 概要と目的
 
-本リポジトリは、以下のスキルリポジトリの CI/CD、仕様適合性の検証、共通設定と導入ガイドを一か所で管理します。
+本リポジトリは、同じオーナーのスキルリポジトリの CI/CD、仕様適合性の検証、共通設定と導入ガイドを一か所で管理します。同期先の一覧は [`sync/repos.txt`](sync/repos.txt) にあります。
 
-- [`HighBridgeDragon/jp-law-skill`](https://github.com/HighBridgeDragon/jp-law-skill)
-- [`HighBridgeDragon/jp-diet-minutes-skill`](https://github.com/HighBridgeDragon/jp-diet-minutes-skill)
-- [`HighBridgeDragon/jp-imperial-diet-minutes-skill`](https://github.com/HighBridgeDragon/jp-imperial-diet-minutes-skill)
-- [`HighBridgeDragon/jp-court-cases-skill`](https://github.com/HighBridgeDragon/jp-court-cases-skill)
-- [`HighBridgeDragon/pinned-skill-gate`](https://github.com/HighBridgeDragon/pinned-skill-gate)
+同じオーナーのリポジトリから使うことだけを想定しています。他のリポジトリからの利用は支援せず、互換性を壊す変更もメジャーバージョンを上げて出します。
 
 ### 主な役割
 
