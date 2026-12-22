@@ -72,3 +72,27 @@ sync_dry_run_ignores_crlf() {
   [[ "$out" == *"[同期済み]"* ]] || { echo "$out" >&2; return 1; }
 }
 assert_exit_code 0 "sync: dry-run は改行コードだけの違いを差分にしない" sync_dry_run_ignores_crlf
+
+# push する同期で、origin のブランチにだけある commit を消さない
+sync_push_keeps_remote_commits() {
+  local origin="$SYNC_TMP/remote.git" repo="$SYNC_TMP/remote-keep" other="$SYNC_TMP/remote-other" bin="$SYNC_TMP/bin"
+  git init -q --bare -b main "$origin"
+  git clone -q "$origin" "$repo" 2>/dev/null
+  git -C "$repo" commit -q --allow-empty -m init
+  git -C "$repo" push -q origin main
+  git -C "$repo" checkout -q -b t3
+  git -C "$repo" push -q -u origin t3
+  # 別の場所から origin の t3 だけを進め、手元は fetch だけする
+  git clone -q -b t3 "$origin" "$other"
+  git -C "$other" commit -q --allow-empty -m remote-work
+  git -C "$other" push -q origin t3
+  git -C "$repo" checkout -q main
+  git -C "$repo" fetch -q origin
+  # gh は呼ばれても何もしない
+  mkdir -p "$bin"
+  printf '#!/bin/sh\nexit 0\n' > "$bin/gh"
+  chmod +x "$bin/gh"
+  PATH="$bin:$PATH" "${SYNC[@]}" --branch t3 remote-keep > /dev/null 2>&1
+  [[ "$(git -C "$origin" log t3 --format=%s)" == *remote-work* ]]
+}
+assert_exit_code 0 "sync: push で origin にだけある commit を消さない" sync_push_keeps_remote_commits

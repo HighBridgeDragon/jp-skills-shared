@@ -290,7 +290,8 @@ for repo in "${TARGET_REPOS[@]}"; do
       echo "  [コミットのみ] ブランチ $BRANCH にコミットしました。"
     else
       echo "  リモートへプッシュ中: origin $BRANCH"
-      git push -u origin "$BRANCH" --force-with-lease
+      # force しない。origin だけにある commit がある時は push が拒否される
+      git push -u origin "$BRANCH"
 
       existing_pr=$(gh pr list --repo "$repo_full" --head "$BRANCH" --json url -q '.[0].url')
       if [ -n "$existing_pr" ]; then
