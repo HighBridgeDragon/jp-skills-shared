@@ -1,99 +1,103 @@
-# jp-skills-shared
+# skills-shared
 
-日本の公的データ、議会会議録、法令等を扱う各種 Agent Skills（`jp-*-skill`）リポジトリ群で共通利用される Reusable Workflows、Composite Actions、および同期設定ファイルの単一の情報源（SSOT: Single Source of Truth）です。
+Agent Skills のリポジトリ群が共通で使う Composite Actions と、同期する設定ファイルの原本を置くリポジトリです。
 
 ## 1. 概要と目的
 
-本リポジトリは、以下のスキルリポジトリにおける CI/CD パイプライン、セキュリティガード、仕様適合性検証、および共通設定・ドキュメントを一元管理します。
+本リポジトリは、以下のスキルリポジトリの CI/CD、仕様適合性の検証、共通設定と導入ガイドを一か所で管理します。
 
 - [`HighBridgeDragon/jp-law-skill`](https://github.com/HighBridgeDragon/jp-law-skill)
 - [`HighBridgeDragon/jp-diet-minutes-skill`](https://github.com/HighBridgeDragon/jp-diet-minutes-skill)
 - [`HighBridgeDragon/jp-imperial-diet-minutes-skill`](https://github.com/HighBridgeDragon/jp-imperial-diet-minutes-skill)
 - [`HighBridgeDragon/jp-court-cases-skill`](https://github.com/HighBridgeDragon/jp-court-cases-skill)
+- [`HighBridgeDragon/pinned-skill-gate`](https://github.com/HighBridgeDragon/pinned-skill-gate)
 
 ### 主な役割
 
-1. **パイプラインの共通化と軽量化**: 各下流リポジトリのワークフローを薄い呼び出し定義に集約し、重複した保守コストを削減します。
-2. **サプライチェーン保護の一元適用**: Takumi Guard by GMO や Dependabot の週次更新を標準化し、npm・Action 依存の安全性を確保します。
-3. **Agent Skills 仕様の厳格な検証**: `SKILL.md` の Frontmatter、バージョン命名規則、LF 改行コード等の品質基準を自動検証します。
-4. **設定原本の同期と共通導入ガイド**: `.gitattributes`, `.markdownlint.json`, `dependabot.yml` を下流へ配信し、汎用クライアント導入ガイド（`docs/install-guide.md`）を一元提供します。
+1. **パイプラインの共通化**: 検証・リリース・Markdown lint・Claude Code の処理を Composite Action にまとめ、下流のワークフローは呼び出しだけを書きます。
+2. **依存の固定**: 下流は `actions.lock`（[gh actions-lock](https://github.com/github/gh-actions-lock)）で、本リポジトリの Action と、その中で使う Action の commit を固定します。Claude Code の実行前には Takumi Guard by GMO を適用します。
+3. **Agent Skills 仕様の検証**: `SKILL.md` の Frontmatter、バージョン命名規則、LF 改行コードなどを検査します。
+4. **設定原本の同期と共通導入ガイド**: `sync/files/` の設定ファイルを下流へ配り、クライアント別の導入ガイド（`docs/install-guide.md`）を提供します。
 
 ---
 
 ## 2. ディレクトリ構成
 
 ```text
-jp-skills-shared/
+skills-shared/
 ├── .github/
-│   ├── dependabot.yml                 # GitHub Actions 週次自動更新設定
+│   ├── dependabot.yml                 # GitHub Actions の週次更新設定
 │   └── workflows/
-│       ├── ci.yml                     # 上流自身の自己検証 CI (単体テスト + self-validate)
-│       ├── release.yml                # リリース公開時の可動メジャータグ (v1) 自動移動
-│       ├── reusable-release.yml       # スキル仕様検証・zip作成・Release公開
-│       ├── reusable-markdown-lint.yml # reviewdog による Markdown リント
-│       ├── reusable-claude-review.yml # Claude Code PR 自動レビュー (Takumi Guard 適用)
-│       └── reusable-claude.yml        # Claude Code 自動対話実行 (Takumi Guard 適用)
+│       ├── actions.lock               # gh actions-lock が生成する lockfile
+│       ├── ci.yml                     # 単体テストと Composite Action の自己検証
+│       └── verify-lockfile.yml        # actions.lock と workflow の一致を検査
 ├── actions/
-│   └── setup-takumi-guard/            # サプライチェーン保護用 Composite Action
-│       └── action.yml
+│   ├── validate-skill/                # 仕様検証と version・tag の出力
+│   ├── release-skill/                 # zip 作成と GitHub Release の公開
+│   ├── markdown-lint/                 # markdownlint-cli2 による Markdown 検査
+│   ├── claude-review/                 # Claude Code の PR レビュー（Takumi Guard 適用）
+│   └── claude/                        # @claude への応答（Takumi Guard 適用）
 ├── docs/
-│   └── install-guide.md               # 各 AI クライアント対応共通導入ガイド（SSOT）
+│   └── install-guide.md               # AI クライアント別の共通導入ガイド
 ├── scripts/
 │   ├── validate-skill.sh              # Agent Skills 仕様適合性検証スクリプト
-│   └── skill-version.sh               # SKILL.md からの semver バージョン抽出スクリプト
+│   └── skill-version.sh               # SKILL.md から semver を取り出すスクリプト
 ├── sync/
-│   ├── files/                         # 下流リポジトリへの同期原本ファイル群
-│   │   ├── .gitattributes             # LF 改行保護 & zip 除外設定
-│   │   ├── .markdownlint.json         # 共通 MarkdownLint ルール
-│   │   └── .github/dependabot.yml     # Actions 週次更新設定
-│   └── sync.sh                        # 下流リポジトリ一括同期スクリプト (gh CLI 利用)
+│   ├── files/                         # 下流へ同期する設定ファイルの原本
+│   ├── repos.txt                      # 同期先リポジトリと除外ファイルの一覧
+│   └── sync.sh                        # 下流リポジトリへの同期スクリプト
 ├── templates/
-│   └── release-notes.md.tmpl          # Reusable Release で使用する共通リリースノート原本
+│   └── release-notes.md.tmpl          # release-skill が使うリリースノートの原本
 ├── tests/
-│   ├── fixtures/                      # 仕様適合性テスト用モック（正常系・異常系）
-│   └── run.sh                         # スクリプト単体テストスイート
+│   ├── fixtures/                      # 仕様適合性テスト用の正常系・異常系
+│   ├── run.sh                         # スクリプトの単体テスト
+│   └── sync.sh                        # sync.sh のテスト
 └── README.md
 ```
 
 ---
 
-## 3. バージョニング契約
+## 3. バージョニング
 
-- **下流リポジトリの参照形式**:
-  下流リポジトリは常に可動メジャータグ **`@v1`** を指定して Reusable Workflows を呼び出します。
-  これにより、破壊的変更を伴わない修正や改善を自動的に受け取ることができます。
+- 下流は Composite Action を完全な semver のタグで参照し、`actions.lock` で commit を固定します。
 
   ```yaml
-  uses: HighBridgeDragon/jp-skills-shared/.github/workflows/reusable-release.yml@v1
+  uses: HighBridgeDragon/skills-shared/actions/validate-skill@v2.0.0
   ```
 
-- **タグの自動移動**:
-  上流リポジトリで新しい GitHub Release（例: `v1.0.0`）が公開されると、`.github/workflows/release.yml` が自動的に `v1` タグを最新コミットへ付け替えて強制プッシュします。
-- **内部検証時の Git ref**:
-  Reusable Workflow の `shared-ref` input は既定値が `v1` です。上流リポジトリ自身の CI 検証でのみ、PR やコミット時点の SHA（`${{ github.sha }}`）を指定して自己検証（`self-validate`）を行います。
+- 公開した semver のタグは付け替えません。修正は新しいタグ（例: `v2.0.1`）で公開します。
+- 下流の更新は Dependabot が出す PR で取り込みます。Dependabot は公開から 7 日待ってから PR を出します（`cooldown.default-days: 7`）。
+- 各 Action はスクリプトとテンプレートを `${{ github.action_path }}` から読むため、参照した commit と同じ版のスクリプトが動きます。
 
 ---
 
-## 4. Reusable Workflows インターフェース契約と呼び出し例
+## 4. Composite Actions のインターフェースと呼び出し例
 
-### 4.1 Reusable Release (`reusable-release.yml`)
+`permissions` と checkout は呼び出し側の job に書きます。
 
-Agent Skills 仕様への適合性（`SKILL.md` の frontmatter、改行コード、命名規則等）を検証し、新バージョンが宣言された場合に LICENSE を同梱した zip アーカイブを作成して GitHub Release を公開します。
+### 4.1 Validate Skill (`actions/validate-skill`)
 
-#### Release のインターフェース定義
+`SKILL.md` を Agent Skills 仕様に照らして検証し、`metadata.version` からリリースタグ名を出力します。
 
-- **Workflow パス**: `HighBridgeDragon/jp-skills-shared/.github/workflows/reusable-release.yml@v1`
 - **Inputs**:
-  - `skill-dir` (string, **必須**): スキルのディレクトリ名（例: `jp-diet-minutes`）
-  - `shared-ref` (string, 任意, デフォルト: `'v1'`): 参照する `jp-skills-shared` の Git ref
-- **Outputs**:
-  - `version`: 抽出された semver バージョン文字列（例: `1.0.0`）
-  - `tag`: 作成されたタグ名（例: `v1.0.0`）
-  - `released`: 新規リリースが公開されたか否か（`true` または `false`）
-- **呼び出し元ジョブの必要権限 (`permissions`)**:
-  - `contents: write` (Release およびタグ作成用)
+  - `skill-dir`（**必須**）: スキルのディレクトリ。正規表現 `^[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$` に合わない値は、検証スクリプトを実行せずに失敗します。
+  - `require-version`（任意、既定値 `'true'`）: `'true'` なら `metadata.version` を必須とします。`'false'` なら version を検査しません。
+- **Outputs**: `version`（例: `1.0.0`）、`tag`（例: `v1.0.0`）。`require-version` が `'true'` の時だけ出力します。
+- **必要な権限**: `contents: read`
 
-#### 下流リポジトリでの記述例 (`.github/workflows/release.yml`)
+### 4.2 Release Skill (`actions/release-skill`)
+
+LICENSE を同梱した `<skill>.zip` を作り、まだ Release がないタグなら GitHub Release を公開します。
+
+- **Inputs**:
+  - `skill-dir`（**必須**）: スキルのディレクトリ。検証は validate-skill と同じです。
+  - `tag`（**必須**）: リリースタグ名。validate-skill の出力 `tag` を渡します。
+  - `github-token`（任意、既定値 `github.token`）
+  - `dry-run`（任意、既定値 `'false'`）: `'true'` なら zip とリリースノートの作成までで止めます。
+- **Outputs**: `released`（`'true'` / `'false'`）
+- **必要な権限**: `contents: write`
+
+#### 下流での記述例 (`.github/workflows/release.yml`)
 
 ```yaml
 name: Release
@@ -106,70 +110,69 @@ on:
 permissions: {}
 
 jobs:
-  release:
-    uses: HighBridgeDragon/jp-skills-shared/.github/workflows/reusable-release.yml@v1
-    permissions:
-      contents: write
-    with:
-      skill-dir: jp-diet-minutes
-```
-
----
-
-### 4.2 Reusable Markdown Lint (`reusable-markdown-lint.yml`)
-
-下流リポジトリの Markdown ファイル（`**/*.md`）を `reviewdog/action-markdownlint` を用いて検証し、PR 差分上にインラインレビューコメントを投稿します。下流リポジトリの `.markdownlint.json` が適用されます。
-
-#### Markdown Lint のインターフェース定義
-
-- **Workflow パス**: `HighBridgeDragon/jp-skills-shared/.github/workflows/reusable-markdown-lint.yml@v1`
-- **Inputs**: なし
-- **Secrets**: なし (内部で `github.token` を自動使用)
-- **呼び出し元ジョブの必要権限 (`permissions`)**:
-  - `contents: read`
-  - `pull-requests: write`
-
-#### 下流リポジトリでの記述例 (`.github/workflows/markdown-lint.yml`)
-
-```yaml
-name: Markdown Lint
-
-on:
-  pull_request:
-
-permissions: {}
-
-jobs:
-  lint:
-    uses: HighBridgeDragon/jp-skills-shared/.github/workflows/reusable-markdown-lint.yml@v1
+  validate:
+    runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: write
+    outputs:
+      tag: ${{ steps.validate.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - id: validate
+        uses: HighBridgeDragon/skills-shared/actions/validate-skill@v2.0.0
+        with:
+          skill-dir: jp-law
+
+  # main への push の時だけ、未公開の版なら Release を作る
+  release:
+    needs: validate
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: skill-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: HighBridgeDragon/skills-shared/actions/release-skill@v2.0.0
+        with:
+          skill-dir: jp-law
+          tag: ${{ needs.validate.outputs.tag }}
 ```
 
----
+### 4.3 Markdown Lint (`actions/markdown-lint`)
 
-### 4.3 Reusable Claude Code Review (`reusable-claude-review.yml`)
+`DavidAnson/markdownlint-cli2-action` で Markdown を検査し、違反を annotation で報告します。下流の `.markdownlint.json` が適用されます。
 
-Pull Request に対して Claude Code Action を実行し、コード品質、セキュリティ、潜在バグ、規約準拠を自動レビューします。実行前に Takumi Guard を適用して npm パッケージのサプライチェーン攻撃を遮断します。
-
-#### Claude Code Review のインターフェース定義
-
-- **Workflow パス**: `HighBridgeDragon/jp-skills-shared/.github/workflows/reusable-claude-review.yml@v1`
-- **Inputs**:
-  - `shared-ref` (string, 任意, デフォルト: `'v1'`): 参照する `jp-skills-shared` の Git ref
-- **Secrets**:
-  - `CLAUDE_CODE_OAUTH_TOKEN` (**必須**): Claude Code Action 用 OAuth トークン
-- **呼び出し元ジョブの必要権限 (`permissions`)**:
-  - `contents: read`
-  - `pull-requests: write`
-  - `id-token: write` (OIDC 認証用)
-
-#### 下流リポジトリでの記述例 (`.github/workflows/claude-code-review.yml`)
+- **Inputs**: `globs`（任意、既定値は `**/*.md` と `#node_modules`。改行区切りで、先頭が `#` のものは除外）
+- **必要な権限**: `contents: read`
 
 ```yaml
-name: Claude Code Review
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: HighBridgeDragon/skills-shared/actions/markdown-lint@v2.0.0
+```
 
+### 4.4 Claude Code Review (`actions/claude-review`)
+
+Takumi Guard を有効にしてから、Claude Code Action で Pull Request をレビューします。
+
+- **Inputs**: `claude-code-oauth-token`（**必須**）
+- **必要な権限**: `contents: read`、`pull-requests: write`、`id-token: write`
+
+```yaml
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -178,122 +181,79 @@ permissions: {}
 
 jobs:
   review:
-    uses: HighBridgeDragon/jp-skills-shared/.github/workflows/reusable-claude-review.yml@v1
+    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: write
       id-token: write
-    secrets:
-      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 1
+          persist-credentials: ${{ github.event.repository.private }}
+      - uses: HighBridgeDragon/skills-shared/actions/claude-review@v2.0.0
+        with:
+          claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 ```
 
----
+### 4.5 Claude Code (`actions/claude`)
 
-### 4.4 Reusable Claude Code (`reusable-claude.yml`)
+Issue や PR のコメントで `@claude` と呼ばれた時に、Takumi Guard を有効にしてから Claude Code を実行します。job の `if` 条件（`@claude` を含むか）は呼び出し側に書きます。
 
-Issue や PR コメントに `@claude` が含まれた際に対話的に Claude Code を実行します。実行前に Takumi Guard を適用します。
-
-#### Claude Code のインターフェース定義
-
-- **Workflow パス**: `HighBridgeDragon/jp-skills-shared/.github/workflows/reusable-claude.yml@v1`
-- **Inputs**:
-  - `shared-ref` (string, 任意, デフォルト: `'v1'`): 参照する `jp-skills-shared` の Git ref
-- **Secrets**:
-  - `CLAUDE_CODE_OAUTH_TOKEN` (**必須**): Claude Code Action 用 OAuth トークン
-- **呼び出し元ジョブの必要権限 (`permissions`)**:
-  - `contents: write`
-  - `pull-requests: write`
-  - `issues: read`
-  - `id-token: write`
-  - `actions: read`
-
-#### 下流リポジトリでの記述例 (`.github/workflows/claude.yml`)
-
-```yaml
-name: Claude Code
-
-on:
-  issue_comment:
-    types: [created]
-  pull_request_review_comment:
-    types: [created]
-  pull_request_review:
-    types: [submitted]
-  issues:
-    types: [opened, assigned]
-
-permissions: {}
-
-jobs:
-  claude:
-    uses: HighBridgeDragon/jp-skills-shared/.github/workflows/reusable-claude.yml@v1
-    permissions:
-      contents: write
-      pull-requests: write
-      issues: read
-      id-token: write
-      actions: read
-    secrets:
-      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-```
+- **Inputs**: `claude-code-oauth-token`（**必須**）
+- **必要な権限**: `contents: write`、`pull-requests: write`、`issues: read`、`id-token: write`、`actions: read`
+- **checkout**: claude-review と同じく `persist-credentials: ${{ github.event.repository.private }}` を指定します。
 
 ---
 
-## 5. Composite Action: Setup Takumi Guard
+## 5. 同期原本と同期スクリプト (`sync.sh`)
 
-`actions/setup-takumi-guard/action.yml` は、GMO Flatt Security 製の [Takumi Guard](https://github.com/flatt-security/setup-takumi-guard-npm)（npm パッケージのサプライチェーン保護ツール）をセットアップする Composite Action です。
-Claude Code ワークフロー内で npm パッケージを実行・インストールする際の改ざん・悪意あるパッケージ混入を防御します。
+### 5.1 同期対象ファイル原本 (`sync/files/`)
 
----
+- `.gitattributes`: シェルスクリプトの LF 改行の固定と、Download ZIP / Source code (zip) からの `SKILL.md` の除外。
+- `.markdownlint.json`: 共通の markdownlint 設定。
+- `.github/dependabot.yml`: GitHub Actions の週次更新（7 日の待機付き）。
+- `.github/workflows/verify-lockfile.yml`: `actions.lock` と workflow の一致の検査。
 
-## 6. 同期原本と同期スクリプト (`sync.sh`)
+同期先と、リポジトリごとに同期しないファイルは `sync/repos.txt` に書きます。
 
-### 6.1 同期対象ファイル原本 (`sync/files/`)
+各 AI クライアントへの導入手順は [`docs/install-guide.md`](docs/install-guide.md) にまとめています。下流の `docs/install.md` には、共通ガイドへのリンクとスキル固有の制約・接続先ドメインだけを書きます。
 
-- `.gitattributes`: シェルスクリプトの LF 改行保護、および GitHub Download ZIP / Source code (zip) からの `SKILL.md` 除外（誤解釈・誤アップロード防止）。
-- `.markdownlint.json`: プロジェクト共通の MarkdownLint 設定。
-- `.github/dependabot.yml`: GitHub Actions の週次定期更新（月曜実行、コミットプレフィックス `ci`）。
-
-※ 各種 AI クライアントへの導入手順は、本リポジトリの [`docs/install-guide.md`](docs/install-guide.md) を単一情報源（SSOT）として集約しています。下流リポジトリの `docs/install.md` は共通ガイドへのリンクとスキル固有の制約・ドメインのみを保持します。
-
-### 6.2 同期スクリプト (`sync/sync.sh`) の使用方法
-
-下流リポジトリへの設定ファイル・ドキュメントの同期は、`sync/sync.sh` を用いてローカルから実行します。
-
-#### 基本コマンド例
+### 5.2 同期スクリプト (`sync/sync.sh`) の使い方
 
 ```bash
-# 1. 差分確認のみ（dry-run）: 全リポジトリを一時ディレクトリに clone して差分を表示
+# 差分の確認だけを行う（dry-run）
 bash sync/sync.sh --dry-run
 
-# 2. ローカルディレクトリを指定して差分確認 (高速)
+# ローカルの作業ディレクトリを使って差分を確認する
 bash sync/sync.sh --dry-run --src-dir c:/SRC
 
-# 3. 特定のリポジトリのみ差分確認
-bash sync/sync.sh --dry-run jp-diet-minutes-skill
+# 作業中のブランチに同期だけを commit する（push と PR 作成はしない）
+bash sync/sync.sh --no-push --branch my-branch pinned-skill-gate
 
-# 4. 実際の同期と Pull Request 作成の実行
-# (ブランチ shared-sync の作成・コミット・プッシュ・gh pr create)
+# 同期して、ブランチ shared-sync の push と draft PR の作成まで行う
 bash sync/sync.sh
 ```
 
-#### コマンドオプション一覧
+workflow が変わったリポジトリでは、commit の前に `gh actions-lock --no-interactive` で `actions.lock` を更新します（環境変数 `SYNC_LOCK_CMD` で変更可能）。作業ツリーに未 commit の変更があるリポジトリは飛ばします。
 
-| オプション | 引数 | 説明 | デフォルト値 |
+| オプション | 引数 | 説明 | 既定値 |
 | --- | --- | --- | --- |
-| `--dry-run` | なし | 差分表示のみを行い、コミット・プッシュ・PR 作成をスキップ | `false` |
-| `--src-dir` | `<dir>` | 既存ローカルリポジトリが存在する親ディレクトリを指定 | 自動探索 (`c:/SRC` 等) または clone |
-| `--branch` | `<name>` | 作成・プッシュする同期ブランチ名 | `shared-sync` |
-| `--owner` | `<name>` | 対象 GitHub オーナー/組織名 | `HighBridgeDragon` |
-| `-h`, `--help` | なし | ヘルプメッセージを表示 | - |
+| `--dry-run` | なし | 差分を表示するだけで、ブランチ作成・commit・push・PR 作成をしない | - |
+| `--no-push` | なし | `--branch` のブランチに commit するだけで、push と PR 作成をしない | - |
+| `--src-dir` | `<dir>` | 既存のローカルリポジトリを置いた親ディレクトリ | 本リポジトリの隣と `c:/SRC` を探し、なければ一時ディレクトリに clone |
+| `--branch` | `<name>` | 同期用の作業ブランチ名 | `shared-sync` |
+| `--owner` | `<name>` | GitHub のオーナー名 | `HighBridgeDragon` |
+| `-h`, `--help` | なし | ヘルプを表示する | - |
 
 ---
 
-## 7. セキュリティと設計原則
+## 6. セキュリティと設計原則
 
-1. **最小権限原則 (Least Privilege)**:
-   すべての Reusable Workflow の最上位で `permissions: {}` を宣言し、各ジョブで必要な権限のみをピンポイントで明示付与しています。
-2. **サプライチェーン・認証情報の保護**:
-   `actions/checkout` では `persist-credentials: false` を徹底し、不要なトークン流出を防止しています。例外は Claude 系 2 本の呼び出し元リポジトリの checkout で、private リポジトリに限り資格情報を残します。claude-code-action が認証設定より前に `git fetch` するため、残さないと private では必ず失敗します（[anthropics/claude-code-action#1711](https://github.com/anthropics/claude-code-action/issues/1711)）。action は実行中に自身のトークンを `.git/config` へ書き込む（[#1818](https://github.com/anthropics/claude-code-action/issues/1818)）ため、残すことで増える露出は小さいと判断しています。public は匿名で fetch できるため従来どおり残しません。また、Claude Code 実行前には Takumi Guard を必ず実行します。
-3. **インジェクション・ディレクトリトラバーサル防御**:
-   `reusable-release.yml` では、受け取った `skill-dir` 引数を正規表現（`^[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$`）で厳格に検証し、コマンドインジェクションや親ディレクトリ（`..`）へのトラバーサルを遮断します。
+1. **最小権限**:
+   下流の workflow は最上位で `permissions: {}` を宣言し、各 job で必要な権限だけを付けます。
+2. **認証情報の扱い**:
+   `actions/checkout` は `persist-credentials: false` を使います。例外は Claude 系 2 つの呼び出し側の checkout で、private リポジトリに限り資格情報を残します。claude-code-action が認証設定より前に `git fetch` するため、残さないと private では必ず失敗します（[anthropics/claude-code-action#1711](https://github.com/anthropics/claude-code-action/issues/1711)）。action は実行中に自身のトークンを `.git/config` へ書き込む（[#1818](https://github.com/anthropics/claude-code-action/issues/1818)）ため、残すことで増える露出は小さいと判断しています。public は匿名で fetch できるため残しません。Claude Code の実行前には Takumi Guard を実行します。
+3. **入力の検証**:
+   validate-skill と release-skill は、`skill-dir` を正規表現（`^[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$`）で検証し、シェルのメタ文字や親ディレクトリ（`..`）を含む値を受け付けません。
