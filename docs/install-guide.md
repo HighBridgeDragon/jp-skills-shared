@@ -1,6 +1,6 @@
 # クライアント別共通インストールガイド / Client Installation Guide
 
-本ドキュメントは、`HighBridgeDragon/jp-*-skill` シリーズの各スキルに共通する、各種 AI エージェントおよびクライアントへの導入手順と基本動作要件です。
+本ドキュメントは、`HighBridgeDragon/skills-shared` を使う各スキル（`jp-*-skill`、`pinned-skill-gate` など）に共通する、各種 AI エージェントおよびクライアントへの導入手順と基本動作要件です。
 
 各スキル固有の接続先ドメイン、実行環境（スクリプトまたは HTTP フェッチ）、禁止事項などの制約については、各リポジトリの `docs/install.md` をあわせてご確認ください。
 

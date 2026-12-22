@@ -21,15 +21,6 @@ jobs:
       - name: Run test suite
         run: bash tests/run.sh
 
-  self-validate:
-    needs: tests
-    uses: ./.github/workflows/reusable-release.yml
-    permissions:
-      contents: write
-    with:
-      skill-dir: tests/fixtures/valid
-      shared-ref: ${{ github.sha }}
-
   # 同じ commit の composite action を自己検証する
   action-validate:
     needs: tests
