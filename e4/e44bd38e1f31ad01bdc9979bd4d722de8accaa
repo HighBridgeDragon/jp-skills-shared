@@ -1,0 +1,31 @@
+actions/markdown-lint/action.yml
+  s_86509c6aa7e9eb::t_00156d0c526cd4 1-18
+actions/claude-review/action.yml
+  s_86509c6aa7e9eb::t_fdbaed3f427b6f 1-43
+actions/claude/action.yml
+  s_86509c6aa7e9eb::t_1f74c8891c9098 1-24
+.github/workflows/actions.lock
+  s_86509c6aa7e9eb::t_bbcff7f849c488 8,35-39
+.github/workflows/ci.yml
+  s_86509c6aa7e9eb::t_64997dd1ae4c6e 107-120
+.markdownlint.json
+  s_86509c6aa7e9eb::t_3937df89280075 1-8
+README.md
+  s_86509c6aa7e9eb::t_8b8309319ac5d1 15,65,69,83-84,97,123-124,133,156-157,169,196-197,211,252,283
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e4e44bd38e1f31ad01bdc9979bd4d722de8accaa",
+  "prompts": {},
+  "sessions": {
+    "s_86509c6aa7e9eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3383d860-a187-49fc-9290-40b300422f7e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ryo Takahashi <38057616+HighBridgeDragon@users.noreply.github.com>"
+    }
+  }
+}
