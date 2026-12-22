@@ -18,8 +18,6 @@ workflows:
         - 'reviewdog/action-markdownlint@v0.32.0'
     '.github/workflows/reusable-release.yml':
         - 'actions/checkout@v7.0.1'
-    'actions/setup-takumi-guard/action.yml':
-        - 'flatt-security/setup-takumi-guard-npm@v1.4.0'
 dependencies:
     'actions/checkout@v7.0.1':
         ref: 'v7.0.1'
@@ -33,11 +31,6 @@ dependencies:
         repo_id: 986421638
         uses:
             - 'oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6'
-    'flatt-security/setup-takumi-guard-npm@v1.4.0':
-        ref: 'v1.4.0'
-        commit: 'sha1-14f07d0cbc739b42a1b7c70a04c2b84cd1318ddd'
-        owner_id: 88821409
-        repo_id: 1160374496
     'oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6':
         ref: 'v2.2.0'
         commit: 'sha1-0c5077e51419868618aeaa5fe8019c62421857d6'

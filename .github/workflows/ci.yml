@@ -29,3 +29,47 @@ jobs:
     with:
       skill-dir: tests/fixtures/valid
       shared-ref: ${{ github.sha }}
+
+  # 同じ commit の composite action を自己検証する
+  action-validate:
+    needs: tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 正常系 version あり
+        id: valid
+        uses: $/actions/validate-skill
+        with:
+          skill-dir: tests/fixtures/valid
+
+      - name: version と tag が出力されることを確認
+        env:
+          VERSION: ${{ steps.valid.outputs.version }}
+          TAG: ${{ steps.valid.outputs.tag }}
+        run: |
+          [ -n "$VERSION" ] || { echo "ERROR: version が空" >&2; exit 1; }
+          [ "$TAG" = "v${VERSION}" ] || { echo "ERROR: tag ($TAG) が v${VERSION} でない" >&2; exit 1; }
+
+      - name: 正常系 require-version false なら version なしでも通る
+        uses: $/actions/validate-skill
+        with:
+          skill-dir: tests/fixtures/no-version
+          require-version: 'false'
+
+      - name: 異常系 不正な skill-dir
+        id: traversal
+        continue-on-error: true
+        uses: $/actions/validate-skill
+        with:
+          skill-dir: '../etc'
+
+      - name: 不正な skill-dir が失敗したことを確認
+        env:
+          OUTCOME: ${{ steps.traversal.outcome }}
+        run: '[ "$OUTCOME" = failure ] || { echo "ERROR: ../etc が失敗しなかった ($OUTCOME)" >&2; exit 1; }'
