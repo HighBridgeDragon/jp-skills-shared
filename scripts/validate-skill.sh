@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Agent Skills 仕様への適合検証 — Release の事前ゲート
-# Usage: bash .github/scripts/validate-skill.sh <skill-dir>
+# Usage: bash scripts/validate-skill.sh <skill-dir> [--no-version]
 #
 # 前提: frontmatter の name / description は単一行の plain scalar であること。
 # ブロックスカラー（description: |）や次行への折り返しは assert_single_line で
@@ -13,7 +13,13 @@ set -euo pipefail
 # 1.25 倍前後に膨らみ、上限内のものを超過と誤判定する。
 export LC_ALL=C.UTF-8
 
-SKILL_DIR="${1:?Usage: bash .github/scripts/validate-skill.sh <skill-dir>}"
+SKILL_DIR="${1:?Usage: bash scripts/validate-skill.sh <skill-dir> [--no-version]}"
+REQUIRE_VERSION=true
+case "${2-}" in
+  '') ;;
+  --no-version) REQUIRE_VERSION=false ;;
+  *) echo "ERROR: 不明な引数: $2（使えるのは --no-version のみ）" >&2; exit 1 ;;
+esac
 SKILL_MD="$SKILL_DIR/SKILL.md"
 
 # オープン仕様 / Skills API の上限。
@@ -88,7 +94,10 @@ done < <(find "$SKILL_DIR" -name '*.sh' -type f)
 # metadata.version は release.yml がタグ名を生成する唯一のソース。形式が崩れた
 # まま main に入ると不正なタグでリリースされるため、PR 段階で止める。
 # 抽出と検証の実体は skill-version.sh に置き、release.yml と同じ parser を共有する。
-if VERSION=$(bash "$(dirname "$0")/skill-version.sh" "$SKILL_DIR"); then
+# --no-version はリリースを使わない（commit を固定して導入する）skill 向けで、version を検査しない。
+if [ "$REQUIRE_VERSION" = false ]; then
+  echo "metadata.version: 検査しない（--no-version）"
+elif VERSION=$(bash "$(dirname "$0")/skill-version.sh" "$SKILL_DIR"); then
   echo "metadata.version: ${VERSION} → リリースタグ v${VERSION}"
 else
   fail=1
