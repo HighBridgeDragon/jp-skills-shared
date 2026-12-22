@@ -1,0 +1,23 @@
+.github/workflows/ci.yml
+  s_86509c6aa7e9eb::t_50954caae02ae5 99-112
+README.md
+  s_86509c6aa7e9eb::t_8067828f24da3d 94
+actions/release-skill/action.yml
+  s_86509c6aa7e9eb::t_831f1773da9e4a 43-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "63c71b7b72e5578435ae35ae709e32b2eafc0d05",
+  "prompts": {},
+  "sessions": {
+    "s_86509c6aa7e9eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3383d860-a187-49fc-9290-40b300422f7e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ryo Takahashi <38057616+HighBridgeDragon@users.noreply.github.com>"
+    }
+  }
+}
