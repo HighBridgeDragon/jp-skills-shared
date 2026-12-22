@@ -96,3 +96,56 @@ sync_push_keeps_remote_commits() {
   [[ "$(git -C "$origin" log t3 --format=%s)" == *remote-work* ]]
 }
 assert_exit_code 0 "sync: push で origin にだけある commit を消さない" sync_push_keeps_remote_commits
+
+# bare の origin と、それを clone した同期先を作る（main に空の commit が 1 つ）
+make_remote_repo() {
+  local name="$1"
+  git init -q --bare -b main "$SYNC_TMP/$name.git"
+  git clone -q "$SYNC_TMP/$name.git" "$SYNC_TMP/$name" 2>/dev/null
+  git -C "$SYNC_TMP/$name" commit -q --allow-empty -m init
+  git -C "$SYNC_TMP/$name" push -q origin main
+}
+
+# push に失敗したリポジトリがあっても、元のブランチに戻り、次のリポジトリを処理する
+sync_push_failure_continues() {
+  local bin="$SYNC_TMP/bin"
+  make_remote_repo push-fail
+  make_remote_repo push-ok
+  # push-fail は origin の t4 にだけ commit があり、push が拒否される
+  git -C "$SYNC_TMP/push-fail" checkout -q -b t4
+  git -C "$SYNC_TMP/push-fail" push -q -u origin t4
+  git clone -q -b t4 "$SYNC_TMP/push-fail.git" "$SYNC_TMP/push-fail-other"
+  git -C "$SYNC_TMP/push-fail-other" commit -q --allow-empty -m remote-work
+  git -C "$SYNC_TMP/push-fail-other" push -q origin t4
+  git -C "$SYNC_TMP/push-fail" checkout -q main
+  git -C "$SYNC_TMP/push-fail" fetch -q origin
+  mkdir -p "$bin"
+  printf '#!/bin/sh\nexit 0\n' > "$bin/gh"
+  chmod +x "$bin/gh"
+  PATH="$bin:$PATH" "${SYNC[@]}" --branch t4 push-fail push-ok > /dev/null 2>&1
+  [ "$(git -C "$SYNC_TMP/push-fail" branch --show-current)" = main ] || { echo "push-fail が main に戻っていない" >&2; return 1; }
+  git -C "$SYNC_TMP/push-ok.git" rev-parse -q --verify refs/heads/t4 > /dev/null || { echo "push-ok が処理されていない" >&2; return 1; }
+}
+assert_exit_code 0 "sync: push の失敗後も元のブランチに戻り、次のリポジトリを処理する" sync_push_failure_continues
+
+# 差分が無い時は、新しく作ったブランチを残さない
+sync_no_diff_leaves_no_branch() {
+  local repo="$SYNC_TMP/jp-law-skill"
+  git -C "$repo" checkout -q t
+  "${SYNC[@]}" --no-push --branch empty-b jp-law-skill > /dev/null || return 1
+  [ "$(git -C "$repo" branch --show-current)" = t ] || { echo "元のブランチ t に戻っていない" >&2; return 1; }
+  ! git -C "$repo" rev-parse -q --verify refs/heads/empty-b > /dev/null || { echo "empty-b が残っている" >&2; return 1; }
+}
+assert_exit_code 0 "sync: 差分が無い時は新しいブランチを残さない" sync_no_diff_leaves_no_branch
+
+# 自動探索は、隣にある worktree（.git がファイル）も同期先として見つける
+sync_finds_worktree() {
+  local ws="$SYNC_TMP/ws" out
+  mkdir -p "$ws/shared"
+  cp -r sync "$ws/shared/sync"
+  git -C "$SYNC_TMP/jp-law-skill" worktree add -q --detach "$ws/wt-target" t
+  # https の clone を禁じ、見つからなかった時にネットワークへ出ないようにする
+  out="$(GIT_ALLOW_PROTOCOL=file bash "$ws/shared/sync/sync.sh" --dry-run wt-target 2>&1)" || true
+  [[ "$out" == *"作業ディレクトリ: "*"/wt-target"* ]] || { echo "$out" >&2; return 1; }
+}
+assert_exit_code 0 "sync: 隣の worktree を同期先として見つける" sync_finds_worktree
