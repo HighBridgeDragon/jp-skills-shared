@@ -1,0 +1,21 @@
+actions/validate-skill/action.yml
+  s_86509c6aa7e9eb::t_40b54c4a6f7b97 1-53
+.github/workflows/ci.yml
+  s_86509c6aa7e9eb::t_f25f556b1031dc 32-75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ebf33aa39abdb0bd682b334a516d4bb5fe2d6915",
+  "prompts": {},
+  "sessions": {
+    "s_86509c6aa7e9eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3383d860-a187-49fc-9290-40b300422f7e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ryo Takahashi <38057616+HighBridgeDragon@users.noreply.github.com>"
+    }
+  }
+}
