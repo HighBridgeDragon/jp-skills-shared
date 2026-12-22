@@ -91,7 +91,7 @@ LICENSE を同梱した `<skill>.zip` を作り、まだ Release がないタグ
 
 - **Inputs**:
   - `skill-dir`（**必須**）: スキルのディレクトリ。検証は validate-skill と同じです。
-  - `tag`（**必須**）: リリースタグ名。validate-skill の出力 `tag` を渡します。
+  - `tag`（**必須**）: リリースタグ名。validate-skill の出力 `tag` を渡します。`v<semver>` の形式でない値は失敗します。
   - `github-token`（任意、既定値 `github.token`）
   - `dry-run`（任意、既定値 `'false'`）: `'true'` なら zip とリリースノートの作成までで止めます。
 - **Outputs**: `released`（`'true'` / `'false'`）
