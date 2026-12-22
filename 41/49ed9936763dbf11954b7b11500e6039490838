@@ -1,0 +1,33 @@
+tests/sync.sh
+  s_86509c6aa7e9eb::t_adfd611003e446 1-60
+  s_86509c6aa7e9eb::t_dd7ef9f0b038dc 61-74
+sync/sync.sh
+  s_86509c6aa7e9eb::t_c40529efc0fe4c 8-16,21,30-31,35-36,42-44,46,52-53,62-66,95-101,105,132-137,163,201-210,214,217-218,222-233,235-242,244-246,251-258,260-263,265-268,270-284,287-313,317-321
+  s_86509c6aa7e9eb::t_ed5bebaa974e44 215-216,219-221
+  s_86509c6aa7e9eb::t_b449afa65459b3 234
+  s_86509c6aa7e9eb::t_7841e97c2f7f0f 322
+sync/repos.txt
+  s_86509c6aa7e9eb::t_f521b3c56a8560 1-7
+sync/files/.github/dependabot.yml
+  s_86509c6aa7e9eb::t_eaaf2298a5f8e9 10-12
+sync/files/.github/workflows/verify-lockfile.yml
+  s_86509c6aa7e9eb::t_39b62f6b93ceaf 1-23
+tests/run.sh
+  s_86509c6aa7e9eb::t_a05cc355495a68 59-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4149ed9936763dbf11954b7b11500e6039490838",
+  "prompts": {},
+  "sessions": {
+    "s_86509c6aa7e9eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3383d860-a187-49fc-9290-40b300422f7e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Ryo Takahashi <38057616+HighBridgeDragon@users.noreply.github.com>"
+    }
+  }
+}
