@@ -1,0 +1,93 @@
+name: Release Skill
+description: skill を zip にまとめ、未公開のタグなら GitHub Release を作成する
+
+inputs:
+  skill-dir:
+    description: リリースする skill のディレクトリ（リポジトリ直下からの相対パス）
+    required: true
+  tag:
+    description: リリースタグ名（validate-skill の出力 tag）
+    required: true
+  github-token:
+    description: Release を作成するトークン。呼び出し側の job に contents の write 権限が必要
+    required: false
+    default: ${{ github.token }}
+  dry-run:
+    description: "'true' なら zip とリリースノートの作成までで止め、Release を作成しない"
+    required: false
+    default: 'false'
+
+outputs:
+  released:
+    description: Release を新たに作成したか（'true' / 'false'）
+    value: ${{ steps.release.outputs.released }}
+
+runs:
+  using: composite
+  steps:
+    - name: Release when SKILL.md declares a new version
+      id: release
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        SKILL_DIR: ${{ inputs.skill-dir }}
+        TAG: ${{ inputs.tag }}
+        DRY_RUN: ${{ inputs.dry-run }}
+        TEMPLATE: ${{ github.action_path }}/../../templates/release-notes.md.tmpl
+      run: |
+        # inputs 検証（ディレクトリトラバーサル・インジェクション防止）
+        if [[ ! "$SKILL_DIR" =~ ^[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$ ]]; then
+          echo "ERROR: skill-dir ($SKILL_DIR) は英小文字・数字・ハイフンおよびパス区切り（/）のみ許可されます" >&2
+          exit 1
+        fi
+        case "$DRY_RUN" in
+          true|false) ;;
+          *) echo "ERROR: dry-run は 'true' か 'false' のみ指定できます: $DRY_RUN" >&2; exit 1 ;;
+        esac
+
+        # 既存リリースチェック（同一バージョンのままの push では何もしない）
+        if gh release view "$TAG" >/dev/null 2>&1; then
+          echo "$TAG は公開済みのため何もしない"
+          echo "released=false" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        # リリースノートの準備（下流の個別定義があれば優先、なければ共通テンプレートを展開）。
+        # action のディレクトリは書き換えず、$RUNNER_TEMP に写してから展開する。
+        NOTES="$RUNNER_TEMP/release-notes.md"
+        if [ -f .github/release-notes.md ]; then
+          cp .github/release-notes.md "$NOTES"
+        else
+          cp "$TEMPLATE" "$NOTES"
+          sed -i \
+            -e "s|{{REPO}}|${GITHUB_REPOSITORY}|g" \
+            -e "s|{{SKILL_DIR}}|${SKILL_DIR}|g" \
+            "$NOTES"
+          # private では npx skills add は認証済みアカウントでのみ成立するため、注記を添える
+          if [ "$(gh repo view --json isPrivate -q .isPrivate)" = "true" ]; then
+            sed -i '/^npx skills add/{n; s|$|\n\n> **注意**: 本リポジトリは private です。アクセス権のあるアカウントで `gh auth login` または Git 認証（SSH 含む）を済ませた環境でのみ実行できます。|}' "$NOTES"
+          fi
+        fi
+
+        # MIT は複製物に許諾表示を含めることを求めるため、zip 内にも LICENSE を同梱する
+        if [ -f LICENSE ]; then
+          cp LICENSE "$SKILL_DIR/LICENSE"
+        fi
+
+        # 展開時のトップが $SKILL_DIR/ になるよう、ディレクトリごと固める
+        zip -r "$SKILL_DIR.zip" "$SKILL_DIR/"
+        unzip -l "$SKILL_DIR.zip"
+
+        if [ "$DRY_RUN" = true ]; then
+          echo "dry-run のため Release は作成しない（$TAG）"
+          echo "released=false" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        # gh release create はタグが無ければ --target の commit に作るため、事前の tag push は不要
+        gh release create "$TAG" "$SKILL_DIR.zip" \
+          --target "$GITHUB_SHA" \
+          --title "$TAG" \
+          --notes-file "$NOTES"
+
+        echo "released=true" >> "$GITHUB_OUTPUT"

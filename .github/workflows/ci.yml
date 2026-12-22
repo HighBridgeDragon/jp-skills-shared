@@ -73,3 +73,34 @@ jobs:
         env:
           OUTCOME: ${{ steps.traversal.outcome }}
         run: '[ "$OUTCOME" = failure ] || { echo "ERROR: ../etc が失敗しなかった ($OUTCOME)" >&2; exit 1; }'
+
+  # リリースの composite action を、gh release create を呼ばない dry-run で自己検証する
+  action-release-dry-run:
+    needs: tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: dry-run でリリース手順を通す
+        id: release
+        uses: $/actions/release-skill
+        with:
+          skill-dir: tests/fixtures/valid
+          tag: v0.0.0-ci
+          dry-run: 'true'
+
+      - name: リリースせず、ノートが展開されたことを確認
+        env:
+          RELEASED: ${{ steps.release.outputs.released }}
+        run: |
+          [ "$RELEASED" = false ] || { echo "ERROR: released が false でない ($RELEASED)" >&2; exit 1; }
+          NOTES="$RUNNER_TEMP/release-notes.md"
+          [ -s "$NOTES" ] || { echo "ERROR: $NOTES が無い" >&2; exit 1; }
+          if grep -q -F '{{REPO}}' "$NOTES"; then
+            echo "ERROR: {{REPO}} が展開されていない" >&2; exit 1
+          fi
