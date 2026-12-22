@@ -47,6 +47,15 @@ assert_exit_code 1 "異常系: CRLF スクリプトの検出" bash scripts/valid
 # 4. 異常系: 不正なバージョン形式 (終了コード 1)
 assert_exit_code 1 "異常系: semver 形式以外のバージョン" bash scripts/validate-skill.sh tests/fixtures/bad-version
 
+# 5. 異常系: metadata.version なし（既定は必須） (終了コード 1)
+assert_exit_code 1 "異常系: metadata.version なし（既定は必須）" bash scripts/validate-skill.sh tests/fixtures/no-version
+
+# 6. 正常系: --no-version なら metadata.version なしでも適合 (終了コード 0)
+assert_exit_code 0 "正常系: metadata.version なしでも --no-version なら適合" bash scripts/validate-skill.sh tests/fixtures/no-version --no-version
+
+# 7. 異常系: 不明な第 2 引数 (終了コード 1)
+assert_exit_code 1 "異常系: 不明な第 2 引数" bash scripts/validate-skill.sh tests/fixtures/valid --unknown
+
 echo "========================================"
 echo "テスト結果サマリ: 合格 ${PASSED} / 失敗 ${FAILED} (全 $((PASSED + FAILED)) 件)"
 echo "========================================"
