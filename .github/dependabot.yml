@@ -4,3 +4,6 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # 公開直後の版を取り込まないよう、公開から 7 日待つ
+    cooldown:
+      default-days: 7
