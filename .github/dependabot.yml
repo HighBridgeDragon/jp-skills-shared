@@ -10,3 +10,9 @@ updates:
     # 公開直後の版を取り込まないよう、公開から 7 日待つ
     cooldown:
       default-days: 7
+    # 同じ action を複数の composite action が使う時、ディレクトリごとに PR が分かれないよう 1 つにまとめる
+    groups:
+      actions:
+        patterns:
+          - "*"
+        group-by: dependency-name
