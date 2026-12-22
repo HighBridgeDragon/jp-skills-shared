@@ -73,30 +73,6 @@ sync_dry_run_ignores_crlf() {
 }
 assert_exit_code 0 "sync: dry-run は改行コードだけの違いを差分にしない" sync_dry_run_ignores_crlf
 
-# push する同期で、origin のブランチにだけある commit を消さない
-sync_push_keeps_remote_commits() {
-  local origin="$SYNC_TMP/remote.git" repo="$SYNC_TMP/remote-keep" other="$SYNC_TMP/remote-other" bin="$SYNC_TMP/bin"
-  git init -q --bare -b main "$origin"
-  git clone -q "$origin" "$repo" 2>/dev/null
-  git -C "$repo" commit -q --allow-empty -m init
-  git -C "$repo" push -q origin main
-  git -C "$repo" checkout -q -b t3
-  git -C "$repo" push -q -u origin t3
-  # 別の場所から origin の t3 だけを進め、手元は fetch だけする
-  git clone -q -b t3 "$origin" "$other"
-  git -C "$other" commit -q --allow-empty -m remote-work
-  git -C "$other" push -q origin t3
-  git -C "$repo" checkout -q main
-  git -C "$repo" fetch -q origin
-  # gh は呼ばれても何もしない
-  mkdir -p "$bin"
-  printf '#!/bin/sh\nexit 0\n' > "$bin/gh"
-  chmod +x "$bin/gh"
-  PATH="$bin:$PATH" "${SYNC[@]}" --branch t3 remote-keep > /dev/null 2>&1
-  [[ "$(git -C "$origin" log t3 --format=%s)" == *remote-work* ]]
-}
-assert_exit_code 0 "sync: push で origin にだけある commit を消さない" sync_push_keeps_remote_commits
-
 # bare の origin と、それを clone した同期先を作る（main に空の commit が 1 つ）
 make_remote_repo() {
   local name="$1"
@@ -106,23 +82,40 @@ make_remote_repo() {
   git -C "$SYNC_TMP/$name" push -q origin main
 }
 
+# origin のブランチ $2 にだけ commit remote-work を足し、同期先は main に戻して fetch だけする
+diverge_remote_branch() {
+  local name="$1" branch="$2"
+  git -C "$SYNC_TMP/$name" checkout -q -b "$branch"
+  git -C "$SYNC_TMP/$name" push -q -u origin "$branch"
+  git clone -q -b "$branch" "$SYNC_TMP/$name.git" "$SYNC_TMP/$name-other"
+  git -C "$SYNC_TMP/$name-other" commit -q --allow-empty -m remote-work
+  git -C "$SYNC_TMP/$name-other" push -q origin "$branch"
+  git -C "$SYNC_TMP/$name" checkout -q main
+  git -C "$SYNC_TMP/$name" fetch -q origin
+}
+
+# gh は呼ばれても何もしない
+FAKE_BIN="$SYNC_TMP/bin"
+mkdir -p "$FAKE_BIN"
+printf '#!/bin/sh\nexit 0\n' > "$FAKE_BIN/gh"
+chmod +x "$FAKE_BIN/gh"
+
+# push する同期で、origin のブランチにだけある commit を消さない
+sync_push_keeps_remote_commits() {
+  make_remote_repo remote-keep
+  diverge_remote_branch remote-keep t3
+  PATH="$FAKE_BIN:$PATH" "${SYNC[@]}" --branch t3 remote-keep > /dev/null 2>&1
+  [[ "$(git -C "$SYNC_TMP/remote-keep.git" log t3 --format=%s)" == *remote-work* ]]
+}
+assert_exit_code 0 "sync: push で origin にだけある commit を消さない" sync_push_keeps_remote_commits
+
 # push に失敗したリポジトリがあっても、元のブランチに戻り、次のリポジトリを処理する
 sync_push_failure_continues() {
-  local bin="$SYNC_TMP/bin"
   make_remote_repo push-fail
   make_remote_repo push-ok
   # push-fail は origin の t4 にだけ commit があり、push が拒否される
-  git -C "$SYNC_TMP/push-fail" checkout -q -b t4
-  git -C "$SYNC_TMP/push-fail" push -q -u origin t4
-  git clone -q -b t4 "$SYNC_TMP/push-fail.git" "$SYNC_TMP/push-fail-other"
-  git -C "$SYNC_TMP/push-fail-other" commit -q --allow-empty -m remote-work
-  git -C "$SYNC_TMP/push-fail-other" push -q origin t4
-  git -C "$SYNC_TMP/push-fail" checkout -q main
-  git -C "$SYNC_TMP/push-fail" fetch -q origin
-  mkdir -p "$bin"
-  printf '#!/bin/sh\nexit 0\n' > "$bin/gh"
-  chmod +x "$bin/gh"
-  PATH="$bin:$PATH" "${SYNC[@]}" --branch t4 push-fail push-ok > /dev/null 2>&1
+  diverge_remote_branch push-fail t4
+  PATH="$FAKE_BIN:$PATH" "${SYNC[@]}" --branch t4 push-fail push-ok > /dev/null 2>&1
   [ "$(git -C "$SYNC_TMP/push-fail" branch --show-current)" = main ] || { echo "push-fail が main に戻っていない" >&2; return 1; }
   git -C "$SYNC_TMP/push-ok.git" rev-parse -q --verify refs/heads/t4 > /dev/null || { echo "push-ok が処理されていない" >&2; return 1; }
 }
