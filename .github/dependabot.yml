@@ -1,7 +1,10 @@
 version: 2
 updates:
   - package-ecosystem: "github-actions"
-    directory: "/"
+    # "/" が見るのは .github/workflows とルート直下の action.yml だけなので、composite action の置き場も加える
+    directories:
+      - "/"
+      - "/actions/*"
     schedule:
       interval: "weekly"
     # 公開直後の版を取り込まないよう、公開から 7 日待つ
